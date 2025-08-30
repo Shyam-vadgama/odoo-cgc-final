@@ -126,6 +126,7 @@ export function suggestBestService(
   }
 
   // Separate providers within preferred radius vs extended radius
+  // Both lists are already sorted by distance (nearest first)
   const nearbyProviders = providersWithDistance.filter(p => p.distance <= finalCriteria.preferredRadius);
   const extendedProviders = providersWithDistance.filter(p => p.distance > finalCriteria.preferredRadius);
 
@@ -134,24 +135,35 @@ export function suggestBestService(
   let message: string;
 
   // Case 1: Providers available within preferred radius (2km)
+  // Priority: Nearest provider gets first preference
   if (nearbyProviders.length > 0) {
     bestMatch = selectBestProvider(nearbyProviders, finalCriteria.weights);
     status = 'success';
-    message = `Found ${nearbyProviders.length} service provider${nearbyProviders.length > 1 ? 's' : ''} within ${finalCriteria.preferredRadius}km. Best match: ${bestMatch.shopName || bestMatch.name} (${formatDistance(bestMatch.distance)} away).`;
+    
+    // Enhanced message showing priority logic
+    if (nearbyProviders.length === 1) {
+      message = `Found 1 service provider within ${finalCriteria.preferredRadius}km. Selected: ${bestMatch.shopName || bestMatch.name} (${formatDistance(bestMatch.distance)} away).`;
+    } else {
+      const nearestDistance = formatDistance(nearbyProviders[0].distance);
+      message = `Found ${nearbyProviders.length} service providers within ${finalCriteria.preferredRadius}km. Selected nearest: ${bestMatch.shopName || bestMatch.name} (${formatDistance(bestMatch.distance)} away). Closest provider at ${nearestDistance}.`;
+    }
   }
   // Case 2: No providers within preferred radius, use extended radius
+  // Priority: Nearest provider from extended list
   else {
     bestMatch = selectBestProvider(extendedProviders, finalCriteria.weights);
     status = 'fallback';
-    message = `No service providers within ${finalCriteria.preferredRadius}km. Closest available: ${bestMatch.shopName || bestMatch.name} (${formatDistance(bestMatch.distance)} away).`;
+    
+    const nearestDistance = formatDistance(extendedProviders[0].distance);
+    message = `No service providers within ${finalCriteria.preferredRadius}km. Selected nearest available: ${bestMatch.shopName || bestMatch.name} (${formatDistance(bestMatch.distance)} away). Closest provider at ${nearestDistance}.`;
   }
 
   return {
     status,
     message,
     bestMatch,
-    nearbyProviders,
-    extendedProviders,
+    nearbyProviders: nearbyProviders.sort((a, b) => a.distance - b.distance), // Ensure sorted by distance
+    extendedProviders: extendedProviders.sort((a, b) => a.distance - b.distance), // Ensure sorted by distance
     searchRadius: finalCriteria.preferredRadius,
     totalFound: providersWithDistance.length
   };
@@ -159,10 +171,11 @@ export function suggestBestService(
 
 /**
  * Select the best provider from a list based on weighted criteria
+ * Priority: Distance first, then other factors
  * 
- * @param providers List of providers to evaluate
+ * @param providers List of providers to evaluate (should already be sorted by distance)
  * @param weights Weights for different criteria
- * @returns Best provider based on scoring
+ * @returns Best provider based on scoring with distance priority
  */
 function selectBestProvider(
   providers: ServiceProvider[],
@@ -172,38 +185,79 @@ function selectBestProvider(
     return providers[0];
   }
 
+  // Ensure providers are sorted by distance (nearest first)
+  const sortedByDistance = [...providers].sort((a, b) => a.distance - b.distance);
+  
+  // If there's a clear distance winner (significantly closer), prefer it
+  const nearestProvider = sortedByDistance[0];
+  const secondNearestProvider = sortedByDistance[1];
+  
+  // If the nearest provider is significantly closer (>0.5km difference), prioritize it
+  if (secondNearestProvider && (secondNearestProvider.distance - nearestProvider.distance) > 0.5) {
+    return nearestProvider;
+  }
+  
+  // For providers with similar distances, use multi-criteria scoring
+  // but give distance higher weight to maintain proximity priority
+  const enhancedWeights = {
+    distance: Math.max(weights.distance, 0.5), // Ensure distance gets at least 50% weight
+    rating: weights.rating * 0.8, // Reduce other weights proportionally
+    responseTime: weights.responseTime * 0.8,
+    reliability: weights.reliability * 0.8
+  };
+  
+  // Normalize weights to sum to 1
+  const totalWeight = enhancedWeights.distance + enhancedWeights.rating + 
+                     enhancedWeights.responseTime + enhancedWeights.reliability;
+  
+  const normalizedWeights = {
+    distance: enhancedWeights.distance / totalWeight,
+    rating: enhancedWeights.rating / totalWeight,
+    responseTime: enhancedWeights.responseTime / totalWeight,
+    reliability: enhancedWeights.reliability / totalWeight
+  };
+
   // Calculate scores for each provider
-  const scoredProviders = providers.map(provider => {
-    const distanceScore = calculateDistanceScore(provider.distance, providers);
+  const scoredProviders = sortedByDistance.map((provider, index) => {
+    const distanceScore = calculateDistanceScore(provider.distance, sortedByDistance);
     const ratingScore = calculateRatingScore(provider.profile.rating || 0);
     const responseTimeScore = calculateResponseTimeScore(provider.profile.responseTime || 30);
     const reliabilityScore = calculateReliabilityScore(provider.profile.reliability || 5);
 
     const totalScore = 
-      (distanceScore * weights.distance) +
-      (ratingScore * weights.rating) +
-      (responseTimeScore * weights.responseTime) +
-      (reliabilityScore * weights.reliability);
+      (distanceScore * normalizedWeights.distance) +
+      (ratingScore * normalizedWeights.rating) +
+      (responseTimeScore * normalizedWeights.responseTime) +
+      (reliabilityScore * normalizedWeights.reliability);
 
     return {
       provider,
       score: totalScore,
+      distanceRank: index + 1, // Track distance ranking
       breakdown: {
         distance: distanceScore,
         rating: ratingScore,
         responseTime: responseTimeScore,
-        reliability: reliabilityScore
+        reliability: reliabilityScore,
+        distanceActual: provider.distance
       }
     };
   });
 
-  // Sort by score (highest first) and return the best one
-  scoredProviders.sort((a, b) => b.score - a.score);
+  // Sort by score (highest first), but with distance as tiebreaker
+  scoredProviders.sort((a, b) => {
+    if (Math.abs(a.score - b.score) < 0.01) { // Very close scores
+      return a.provider.distance - b.provider.distance; // Prefer closer provider
+    }
+    return b.score - a.score;
+  });
+  
   return scoredProviders[0].provider;
 }
 
 /**
  * Calculate distance score (inverse relationship - closer is better)
+ * Enhanced to give stronger preference to nearest providers
  * @param distance Provider distance in km
  * @param allProviders All providers for context
  * @returns Score between 0-1 (1 is best)
@@ -214,8 +268,25 @@ function calculateDistanceScore(distance: number, allProviders: ServiceProvider[
   
   if (maxDistance === minDistance) return 1;
   
-  // Inverse score: closer distance gets higher score
-  return 1 - ((distance - minDistance) / (maxDistance - minDistance));
+  // Enhanced inverse score with stronger preference for closer providers
+  const normalizedDistance = (distance - minDistance) / (maxDistance - minDistance);
+  
+  // Use exponential decay to heavily favor closer providers
+  return Math.pow(1 - normalizedDistance, 2); // Quadratic preference for closer providers
+}
+
+/**
+ * Get priority ranking of providers based on distance
+ * @param providers Array of providers with distances
+ * @returns Providers sorted by distance with priority ranks
+ */
+export function getPriorityRanking(providers: ServiceProvider[]): Array<ServiceProvider & { priorityRank: number }> {
+  return providers
+    .sort((a, b) => a.distance - b.distance)
+    .map((provider, index) => ({
+      ...provider,
+      priorityRank: index + 1
+    }));
 }
 
 /**
@@ -312,7 +383,7 @@ export function findNearbyShops(
 
 /**
  * Generate example scenario for testing the smart suggestion system
- * This demonstrates the system with the example from your requirements
+ * Demonstrates distance-based priority with multiple providers
  */
 export function generateExampleScenario(): {
   userLocation: Coordinates;
@@ -342,7 +413,7 @@ export function generateExampleScenario(): {
         rating: 4.5,
         completedJobs: 156,
         specialties: ['Battery', 'Tires', 'Engine'],
-        responseTime: 15, // 15 minutes average
+        responseTime: 15,
         reliability: 9.2
       },
       employees: []
@@ -361,11 +432,11 @@ export function generateExampleScenario(): {
         lastUpdated: new Date()
       },
       profile: {
-        rating: 4.2,
-        completedJobs: 89,
+        rating: 4.8, // Higher rating but farther
+        completedJobs: 189,
         specialties: ['Towing', 'Lockout', 'Electrical'],
-        responseTime: 20, // 20 minutes average
-        reliability: 8.5
+        responseTime: 10, // Faster response but farther
+        reliability: 9.5
       },
       employees: []
     },
@@ -383,11 +454,33 @@ export function generateExampleScenario(): {
         lastUpdated: new Date()
       },
       profile: {
-        rating: 4.8,
+        rating: 4.9, // Highest rating but farthest
         completedJobs: 234,
         specialties: ['Towing', 'Engine', 'Brakes'],
-        responseTime: 25, // 25 minutes average
-        reliability: 9.5
+        responseTime: 8, // Fastest response but farthest
+        reliability: 9.8
+      },
+      employees: []
+    },
+    {
+      _id: 'admin4',
+      name: 'Local Auto Care',
+      shopName: 'Local Auto Care',
+      email: 'admin4@localauto.com',
+      phone: '+91 98765 43213',
+      location: {
+        latitude: 22.4705,
+        longitude: 70.0695,
+        address: 'Local Street, Rajkot',
+        isOnline: true,
+        lastUpdated: new Date()
+      },
+      profile: {
+        rating: 4.2, // Lower rating but very close
+        completedJobs: 89,
+        specialties: ['Battery', 'Electrical'],
+        responseTime: 20,
+        reliability: 8.5
       },
       employees: []
     }
@@ -396,7 +489,7 @@ export function generateExampleScenario(): {
   return {
     userLocation,
     providers,
-    expectedResult: 'Admin1 should be selected as best match (closest at ~1.2km within 2km radius)'
+    expectedResult: 'Local Auto Care should be selected as #1 priority (closest at ~0.8km), Quick Fix Auto as #2 (~1.2km), Road Rescue as #3 (~1.8km), Highway Heroes as #4 (~3.5km)'
   };
 }
 

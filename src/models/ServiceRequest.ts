@@ -38,11 +38,33 @@ export interface IServiceRequest extends mongoose.Document {
     additionalCharges: number;
     total: number;
     currency: string;
+    distanceMultiplier?: number;
   };
   payment: {
     method?: 'card' | 'cash' | 'digital';
     status: 'pending' | 'paid' | 'failed' | 'refunded';
     transactionId?: string;
+  };
+  smartSuggestion?: {
+    algorithm: string;
+    userLocation: {
+      latitude: number;
+      longitude: number;
+    };
+    suggestion: {
+      status: 'success' | 'fallback' | 'no_service';
+      bestMatchDistance?: number;
+      totalProvidersFound: number;
+      nearbyProvidersCount: number;
+      extendedProvidersCount: number;
+    };
+    assignedProvider?: {
+      id: string;
+      name: string;
+      distance: number;
+      rating?: number;
+      responseTime?: number;
+    };
   };
   rating?: {
     score: number;
@@ -121,6 +143,7 @@ const serviceRequestSchema = new mongoose.Schema({
     additionalCharges: { type: Number, default: 0 },
     total: { type: Number, default: 0 },
     currency: { type: String, default: 'USD' },
+    distanceMultiplier: { type: Number, default: 1 },
   },
   payment: {
     method: {
@@ -133,6 +156,30 @@ const serviceRequestSchema = new mongoose.Schema({
       default: 'pending',
     },
     transactionId: String,
+  },
+  smartSuggestion: {
+    algorithm: String,
+    userLocation: {
+      latitude: Number,
+      longitude: Number,
+    },
+    suggestion: {
+      status: {
+        type: String,
+        enum: ['success', 'fallback', 'no_service'],
+      },
+      bestMatchDistance: Number,
+      totalProvidersFound: Number,
+      nearbyProvidersCount: Number,
+      extendedProvidersCount: Number,
+    },
+    assignedProvider: {
+      id: String,
+      name: String,
+      distance: Number,
+      rating: Number,
+      responseTime: Number,
+    },
   },
   rating: {
     score: { type: Number, min: 1, max: 5 },

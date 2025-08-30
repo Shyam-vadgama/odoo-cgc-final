@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import MapComponent from "@/components/common/MapComponent";
 import { 
   ArrowLeft, 
   Car, 
@@ -69,6 +70,8 @@ export default function RequestServicePage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
+  const [mechanics, setMechanics] = useState<any[]>([]);
+  const [selectedMechanic, setSelectedMechanic] = useState<string | null>(null);
   
   const [formData, setFormData] = useState<FormData>({
     service: {
@@ -97,6 +100,12 @@ export default function RequestServicePage() {
       router.push("/auth/signin");
     }
   }, [status, router]);
+
+  useEffect(() => {
+    if (step === 4) {
+      fetchNearbyMechanics();
+    }
+  }, [step]);
 
   const getCurrentLocation = async () => {
     setLocationLoading(true);
@@ -138,32 +147,59 @@ export default function RequestServicePage() {
     }
   };
 
+  const fetchNearbyMechanics = async () => {
+    if (!formData.location.latitude || !formData.location.longitude) return;
+
+    try {
+      const response = await fetch(
+        `/api/mechanics/nearby?latitude=${formData.location.latitude}&longitude=${formData.location.longitude}`
+      );
+      const data = await response.json();
+      if (response.ok) {
+        setMechanics(data);
+      } else {
+        console.error("Error fetching mechanics:", data.error);
+      }
+    } catch (error) {
+      console.error("Error fetching mechanics:", error);
+    }
+  };
+
   const handleSubmit = async () => {
+    if (!selectedMechanic) {
+      alert("Please select a mechanic.");
+      return;
+    }
     setIsSubmitting(true);
     try {
-      // Ensure location has coordinates
-      const submitData = {
-        ...formData,
-        location: {
-          ...formData.location,
-          // If no coordinates are set (manual address entry), use default coordinates
-          latitude: formData.location.latitude || 0,
-          longitude: formData.location.longitude || 0
-        }
-      };
-
-      const response = await fetch('/api/service-requests', {
+      const serviceRequestResponse = await fetch('/api/service-requests', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(submitData),
+        body: JSON.stringify({ ...formData, mechanic: selectedMechanic }),
       });
 
-      const data = await response.json();
+      const serviceRequestData = await serviceRequestResponse.json();
 
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to create service request');
+      if (!serviceRequestResponse.ok) {
+        throw new Error(serviceRequestData.error || 'Failed to create service request');
+      }
+
+      const invitationResponse = await fetch('/api/invitations', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          mechanicId: selectedMechanic,
+          serviceRequestId: serviceRequestData._id,
+        }),
+      });
+
+      if (!invitationResponse.ok) {
+        const errorData = await invitationResponse.json();
+        throw new Error(errorData.error || 'Failed to create invitation');
       }
 
       setSubmitSuccess(true);
@@ -234,14 +270,14 @@ export default function RequestServicePage() {
           
           {/* Progress Bar */}
           <div className="flex items-center mt-6 space-x-4">
-            {[1, 2, 3, 4].map((stepNum) => (
+            {[1, 2, 3, 4, 5].map((stepNum) => (
               <div key={stepNum} className="flex items-center">
                 <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${
                   step >= stepNum ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-600'
                 }`}>
                   {stepNum}
                 </div>
-                {stepNum < 4 && (
+                {stepNum < 5 && (
                   <div className={`w-12 h-1 ${step > stepNum ? 'bg-blue-600' : 'bg-gray-200'}`} />
                 )}
               </div>
@@ -515,8 +551,56 @@ export default function RequestServicePage() {
               </motion.div>
             )}
 
-            {/* Step 4: Review & Submit */}
+            {/* Step 4: Select Mechanic */}
             {step === 4 && (
+              <motion.div
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                className="space-y-6"
+              >
+                <div>
+                  <h2 className="text-2xl font-bold text-gray-800 mb-2">Select a Mechanic</h2>
+                  <p className="text-gray-600">Choose from available mechanics near you.</p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="md:col-span-2 h-64">
+                    <MapComponent mechanics={mechanics} userLocation={formData.location} />
+                  </div>
+                  {mechanics.map((mechanic) => (
+                    <motion.div
+                      key={mechanic._id}
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={() => setSelectedMechanic(mechanic._id)}
+                      className={`p-4 rounded-lg border-2 cursor-pointer transition-all ${
+                        selectedMechanic === mechanic._id
+                          ? 'border-blue-600 bg-blue-50'
+                          : 'border-gray-200 hover:border-gray-300'
+                      }`}
+                    >
+                      <div className="flex items-center space-x-4">
+                        <div className="flex-1">
+                          <h3 className="font-semibold text-gray-800">{mechanic.name}</h3>
+                          <p className="text-sm text-gray-600">Rating: {mechanic.rating || 'N/A'}</p>
+                        </div>
+                      </div>
+                    </motion.div>
+                  ))}
+                </div>
+
+                <Button
+                  onClick={() => setStep(5)}
+                  disabled={!selectedMechanic}
+                  className="w-full bg-blue-600 hover:bg-blue-700"
+                >
+                  Continue to Review
+                </Button>
+              </motion.div>
+            )}
+
+            {/* Step 5: Review & Submit */}
+            {step === 5 && (
               <motion.div
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}

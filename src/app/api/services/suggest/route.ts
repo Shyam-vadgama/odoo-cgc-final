@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import { User } from '@/models/User';
+import { ServiceRequest } from '@/models/ServiceRequest';
 import { suggestBestService, SuggestionCriteria } from '@/lib/location-utils';
 import { authenticateUser } from '@/lib/auth-middleware';
 
@@ -110,7 +111,13 @@ export async function POST(req: NextRequest) {
       success: true,
       suggestion,
       searchCriteria: criteria,
-      userLocation
+      userLocation,
+      // Include action URLs for service selection
+      actionUrls: {
+        createServiceRequest: '/api/service-requests',
+        adminDashboard: suggestion.bestMatch ? `/admin?provider=${suggestion.bestMatch._id}` : null,
+        mechanicDashboard: `/mechanic`
+      }
     });
 
   } catch (error: any) {

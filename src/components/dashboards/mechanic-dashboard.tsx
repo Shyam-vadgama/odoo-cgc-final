@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { 
   Wrench, 
   Clock, 
@@ -16,12 +17,33 @@ import {
   AlertCircle,
   Calendar,
   Navigation,
-  User
+  User,
+  Bell
 } from "lucide-react";
 import { mockMechanicTasks } from "@/lib/mock-data";
+import { MechanicInvitations } from "@/components/features/MechanicInvitations";
 
 export function MechanicDashboard() {
   const [selectedDate, setSelectedDate] = useState(new Date());
+  const [activeTab, setActiveTab] = useState<'tasks' | 'invitations'>('invitations');
+  const [currentUserId, setCurrentUserId] = useState<string>('');
+
+  useEffect(() => {
+    // Get current user ID
+    const fetchCurrentUser = async () => {
+      try {
+        const response = await fetch('/api/user/profile');
+        if (response.ok) {
+          const data = await response.json();
+          setCurrentUserId(data.user.id);
+        }
+      } catch (error) {
+        console.error('Error fetching current user:', error);
+      }
+    };
+
+    fetchCurrentUser();
+  }, []);
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
@@ -118,114 +140,155 @@ export function MechanicDashboard() {
           ))}
         </motion.div>
 
+        {/* Tab Navigation */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.2 }}
+          className="mb-6"
+        >
+          <div className="flex space-x-1 bg-white/80 backdrop-blur-sm rounded-lg p-1 shadow-lg">
+            <button
+              onClick={() => setActiveTab('invitations')}
+              className={`flex-1 py-2 px-4 rounded-md font-medium transition-all duration-200 ${
+                activeTab === 'invitations'
+                  ? 'bg-blue-600 text-white shadow-md'
+                  : 'text-gray-600 hover:text-gray-800 hover:bg-gray-100'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-2">
+                <Bell className="h-4 w-4" />
+                Service Invitations
+              </div>
+            </button>
+            <button
+              onClick={() => setActiveTab('tasks')}
+              className={`flex-1 py-2 px-4 rounded-md font-medium transition-all duration-200 ${
+                activeTab === 'tasks'
+                  ? 'bg-blue-600 text-white shadow-md'
+                  : 'text-gray-600 hover:text-gray-800 hover:bg-gray-100'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-2">
+                <Wrench className="h-4 w-4" />
+                Active Tasks
+              </div>
+            </button>
+          </div>
+        </motion.div>
+
         <div className="grid lg:grid-cols-3 gap-8">
-          {/* Active Tasks */}
+          {/* Main Content */}
           <motion.div
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.6, delay: 0.3 }}
             className="lg:col-span-2"
           >
-            <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg">
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <Wrench className="w-6 h-6 text-green-600" />
-                  <span>Active Tasks</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {mockMechanicTasks.map((task, index) => {
-                    const StatusIcon = getStatusIcon(task.status);
-                    return (
-                      <motion.div
-                        key={task.id}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.5, delay: 0.4 + index * 0.1 }}
-                        whileHover={{ scale: 1.02 }}
-                        className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-all duration-300"
-                      >
-                        <div className="flex items-start justify-between mb-3">
-                          <div className="flex items-center space-x-3">
-                            <div className="w-10 h-10 bg-gradient-to-br from-green-500 to-blue-600 rounded-lg flex items-center justify-center">
-                              <Wrench className="w-5 h-5 text-white" />
+            {activeTab === 'invitations' ? (
+              <MechanicInvitations mechanicId={currentUserId} />
+            ) : (
+              <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg">
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-2">
+                    <Wrench className="w-6 h-6 text-green-600" />
+                    <span>Active Tasks</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    {mockMechanicTasks.map((task, index) => {
+                      const StatusIcon = getStatusIcon(task.status);
+                      return (
+                        <motion.div
+                          key={task.id}
+                          initial={{ opacity: 0, y: 20 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.5, delay: 0.4 + index * 0.1 }}
+                          whileHover={{ scale: 1.02 }}
+                          className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-all duration-300"
+                        >
+                          <div className="flex items-start justify-between mb-3">
+                            <div className="flex items-center space-x-3">
+                              <div className="w-10 h-10 bg-gradient-to-br from-green-500 to-blue-600 rounded-lg flex items-center justify-center">
+                                <Wrench className="w-5 h-5 text-white" />
+                              </div>
+                              <div>
+                                <h4 className="font-semibold text-gray-800">{task.service}</h4>
+                                <p className="text-sm text-gray-600">Task #{task.id}</p>
+                              </div>
                             </div>
-                            <div>
-                              <h4 className="font-semibold text-gray-800">{task.service}</h4>
-                              <p className="text-sm text-gray-600">Task #{task.id}</p>
-                            </div>
-                          </div>
-                          <div className="flex space-x-2">
-                            <div className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(task.priority)}`}>
-                              {task.priority.toUpperCase()}
-                            </div>
-                            <div className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(task.status)}`}>
-                              <div className="flex items-center space-x-1">
-                                <StatusIcon className="w-3 h-3" />
-                                <span className="capitalize">{task.status.replace('-', ' ')}</span>
+                            <div className="flex space-x-2">
+                              <div className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(task.priority)}`}>
+                                {task.priority.toUpperCase()}
+                              </div>
+                              <div className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(task.status)}`}>
+                                <div className="flex items-center space-x-1">
+                                  <StatusIcon className="w-3 h-3" />
+                                  <span className="capitalize">{task.status.replace('-', ' ')}</span>
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
 
-                        <div className="grid md:grid-cols-2 gap-4 text-sm mb-4">
-                          <div className="flex items-center space-x-2 text-gray-600">
-                            <User className="w-4 h-4" />
-                            <span>{task.customer}</span>
-                          </div>
-                          <div className="flex items-center space-x-2 text-gray-600">
-                            <Clock className="w-4 h-4" />
-                            <span>Est. {task.estimatedTime}</span>
-                          </div>
-                          <div className="flex items-center space-x-2 text-gray-600">
-                            <MapPin className="w-4 h-4" />
-                            <span>{task.location}</span>
-                          </div>
-                          <div className="flex items-center space-x-2 text-gray-600">
-                            <DollarSign className="w-4 h-4" />
-                            <span className="text-green-600 font-semibold">{task.payment}</span>
-                          </div>
-                        </div>
-
-                        <div className="flex space-x-3">
-                          {task.status === "assigned" && (
-                            <>
-                              <Button size="sm" className="bg-green-600 hover:bg-green-700">
-                                <CheckCircle className="w-4 h-4 mr-2" />
-                                Accept Task
-                              </Button>
-                              <Button size="sm" variant="outline">
-                                <Navigation className="w-4 h-4 mr-2" />
-                                Get Directions
-                              </Button>
-                            </>
-                          )}
-                          {task.status === "in-progress" && (
-                            <>
-                              <Button size="sm" className="bg-blue-600 hover:bg-blue-700">
-                                <Phone className="w-4 h-4 mr-2" />
-                                Call Customer
-                              </Button>
-                              <Button size="sm" variant="outline">
-                                <CheckCircle className="w-4 h-4 mr-2" />
-                                Mark Complete
-                              </Button>
-                            </>
-                          )}
-                          {task.status === "completed" && (
-                            <div className="flex items-center space-x-2 text-green-600">
-                              <CheckCircle className="w-4 h-4" />
-                              <span className="text-sm font-medium">Task Completed</span>
+                          <div className="grid md:grid-cols-2 gap-4 text-sm mb-4">
+                            <div className="flex items-center space-x-2 text-gray-600">
+                              <User className="w-4 h-4" />
+                              <span>{task.customer}</span>
                             </div>
-                          )}
-                        </div>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              </CardContent>
-            </Card>
+                            <div className="flex items-center space-x-2 text-gray-600">
+                              <Clock className="w-4 h-4" />
+                              <span>Est. {task.estimatedTime}</span>
+                            </div>
+                            <div className="flex items-center space-x-2 text-gray-600">
+                              <MapPin className="w-4 h-4" />
+                              <span>{task.location}</span>
+                            </div>
+                            <div className="flex items-center space-x-2 text-gray-600">
+                              <DollarSign className="w-4 h-4" />
+                              <span className="text-green-600 font-semibold">{task.payment}</span>
+                            </div>
+                          </div>
+
+                          <div className="flex space-x-3">
+                            {task.status === "assigned" && (
+                              <>
+                                <Button size="sm" className="bg-green-600 hover:bg-green-700">
+                                  <CheckCircle className="w-4 h-4 mr-2" />
+                                  Accept Task
+                                </Button>
+                                <Button size="sm" variant="outline">
+                                  <Navigation className="w-4 h-4 mr-2" />
+                                  Get Directions
+                                </Button>
+                              </>
+                            )}
+                            {task.status === "in-progress" && (
+                              <>
+                                <Button size="sm" className="bg-blue-600 hover:bg-blue-700">
+                                  <Phone className="w-4 h-4 mr-2" />
+                                  Call Customer
+                                </Button>
+                                <Button size="sm" variant="outline">
+                                  <CheckCircle className="w-4 h-4 mr-2" />
+                                  Mark Complete
+                                </Button>
+                              </>
+                            )}
+                            {task.status === "completed" && (
+                              <div className="flex items-center space-x-2 text-green-600">
+                                <CheckCircle className="w-4 h-4" />
+                                <span className="text-sm font-medium">Task Completed</span>
+                              </div>
+                            )}
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
           </motion.div>
 
           {/* Sidebar */}

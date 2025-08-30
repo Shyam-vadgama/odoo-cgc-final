@@ -30,8 +30,49 @@ import {
   Settings
 } from "lucide-react";
 import { mockAnalytics } from "@/lib/mock-data";
+import { useEffect, useState } from "react";
 
 export function AdminDashboard() {
+  const [invitations, setInvitations] = useState<any[]>([]);
+
+  const fetchInvitations = async () => {
+    try {
+      const response = await fetch("/api/invitations");
+      const data = await response.json();
+      if (response.ok) {
+        setInvitations(data.invitations);
+      } else {
+        console.error("Error fetching invitations:", data.error);
+      }
+    } catch (error) {
+      console.error("Error fetching invitations:", error);
+    }
+  };
+
+  useEffect(() => {
+    fetchInvitations();
+  }, []);
+
+  const handleInvitation = async (id: string, action: "accept" | "reject") => {
+    try {
+      const response = await fetch(`/api/invitations/${id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ action }),
+      });
+      const data = await response.json();
+      if (response.ok) {
+        fetchInvitations();
+      } else {
+        console.error("Error updating invitation:", data.error);
+      }
+    } catch (error) {
+      console.error("Error updating invitation:", error);
+    }
+  };
+
   const revenueData = [
     { month: 'Jan', revenue: 12000, requests: 450 },
     { month: 'Feb', revenue: 15000, requests: 520 },
@@ -286,6 +327,69 @@ export function AdminDashboard() {
                           <Button size="sm" variant="outline" className="mr-2">
                             View
                           </Button>
+                        </td>
+                      </motion.tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        {/* Mechanic Invitations Table */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.6 }}
+        >
+          <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg mt-8">
+            <CardHeader>
+              <CardTitle className="flex items-center space-x-2">
+                <Activity className="w-6 h-6 text-purple-600" />
+                <span>Mechanic Invitations</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-gray-200">
+                      <th className="text-left py-3 px-4 font-semibold text-gray-700">User</th>
+                      <th className="text-left py-3 px-4 font-semibold text-gray-700">Mechanic</th>
+                      <th className="text-left py-3 px-4 font-semibold text-gray-700">Service</th>
+                      <th className="text-left py-3 px-4 font-semibold text-gray-700">Status</th>
+                      <th className="text-left py-3 px-4 font-semibold text-gray-700">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {invitations.map((invitation, index) => (
+                      <motion.tr
+                        key={invitation.id}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.3, delay: 0.7 + index * 0.1 }}
+                        className="border-b border-gray-100 hover:bg-gray-50 transition-colors"
+                      >
+                        <td className="py-3 px-4">{invitation.user.name}</td>
+                        <td className="py-3 px-4">{invitation.mechanic.name}</td>
+                        <td className="py-3 px-4">{invitation.serviceType}</td>
+                        <td className="py-3 px-4">
+                          <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(invitation.status)}`}>
+                            {invitation.status.charAt(0).toUpperCase() + invitation.status.slice(1)}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          {invitation.status === 'pending' && (
+                            <>
+                              <Button size="sm" variant="outline" className="mr-2" onClick={() => handleInvitation(invitation.id, 'accept')}>
+                                Accept
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => handleInvitation(invitation.id, 'reject')}>
+                                Reject
+                              </Button>
+                            </>
+                          )}
                         </td>
                       </motion.tr>
                     ))}

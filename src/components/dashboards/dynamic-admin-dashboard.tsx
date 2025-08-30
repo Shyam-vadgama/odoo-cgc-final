@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { 
   Users, 
@@ -26,12 +27,24 @@ import {
   Trash2,
   MoreVertical,
   User,
-  Map
+  Map,
+  Bell,
+  RefreshCw,
+  X
 } from "lucide-react";
 import { useApi, useApiMutation } from "@/hooks/useApi";
 import { EmployeeForm } from "@/components/forms/employee-form";
 import { toast } from "@/components/ui/toast";
-import { MapDashboard } from "@/components/dashboards/MapDashboard";
+
+// Simple Tab Components
+const Tabs = ({ children, value, onValueChange }: { children: React.ReactNode; value: string; onValueChange: (value: string) => void }) => (
+  <div data-value={value} data-onvaluechange={onValueChange}>{children}</div>
+);
+const TabsList = ({ children }: { children: React.ReactNode }) => <div className="flex space-x-1 rounded-lg bg-gray-100 p-1">{children}</div>;
+const TabsTrigger = ({ value, children, onClick }: { value: string; children: React.ReactNode; onClick?: () => void }) => (
+  <button onClick={onClick} className="px-3 py-1.5 text-sm font-medium rounded-md hover:bg-white data-[state=active]:bg-white">{children}</button>
+);
+const TabsContent = ({ value, children }: { value: string; children: React.ReactNode }) => <div>{children}</div>;
 
 interface ServiceRequest {
   _id: string;
@@ -99,6 +112,26 @@ export function DynamicAdminDashboard() {
   const [showEmployeeForm, setShowEmployeeForm] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [employeeMenuOpen, setEmployeeMenuOpen] = useState<string | null>(null);
+  const [processingInvitation, setProcessingInvitation] = useState<string | null>(null);
+  
+  // Check URL params for provider context or incoming requests
+  const [urlParams, setUrlParams] = useState<URLSearchParams | null>(null);
+  const [incomingRequestId, setIncomingRequestId] = useState<string | null>(null);
+  const [providerContext, setProviderContext] = useState<string | null>(null);
+  
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      setUrlParams(params);
+      setIncomingRequestId(params.get('request'));
+      setProviderContext(params.get('provider'));
+      
+      // If there's an incoming request, highlight it
+      if (params.get('request')) {
+        setSelectedTab('requests');
+      }
+    }
+  }, []);
   
   const { data: requestsData, loading: requestsLoading, error: requestsError, refetch: refetchRequests } = useApi<{ 
     requests: ServiceRequest[], 
@@ -110,7 +143,69 @@ export function DynamicAdminDashboard() {
     totalEmployees: number 
   }>('/api/admin/employees');
   
+  // NEW: Fetch invitations
+  const { data: invitationsData, loading: invitationsLoading, refetch: refetchInvitations } = useApi<{ 
+    invitations: any[] 
+  }>('/api/invitations?status=pending');
+  
   const { mutate } = useApiMutation();
+
+  // Handle invitation responses
+  const handleAcceptInvitation = async (invitationId: string) => {
+    setProcessingInvitation(invitationId);
+    try {
+      const response = await fetch(`/api/invitations/${invitationId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'accept',
+          response: {
+            estimatedArrival: 30,
+            estimatedCost: 75,
+            message: 'On my way!'
+          }
+        })
+      });
+
+      if (response.ok) {
+        toast.success('Request Accepted', 'You have accepted the service request.');
+        refetchInvitations();
+      } else {
+        throw new Error('Failed to accept invitation');
+      }
+    } catch (error) {
+      toast.error('Error', 'Failed to accept invitation. Please try again.');
+    } finally {
+      setProcessingInvitation(null);
+    }
+  };
+
+  const handleRejectInvitation = async (invitationId: string) => {
+    setProcessingInvitation(invitationId);
+    try {
+      const response = await fetch(`/api/invitations/${invitationId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'reject',
+          response: {
+            message: 'Currently unavailable'
+          }
+        })
+      });
+
+      if (response.ok) {
+        toast.success('Request Declined', 'You have declined the service request.');
+        refetchInvitations();
+      } else {
+        throw new Error('Failed to reject invitation');
+      }
+    } catch (error) {
+      toast.error('Error', 'Failed to reject invitation. Please try again.');
+    } finally {
+      setProcessingInvitation(null);
+    }
+  };
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -121,7 +216,15 @@ export function DynamicAdminDashboard() {
     }
   }, [status, session, router]);
 
-  // Close employee menu when clicking outside
+  // Highlight incoming request
+  const isIncomingRequest = (requestId: string) => {
+    return incomingRequestId === requestId;
+  };
+
+  // Check if this admin is the suggested provider
+  const isSuggestedProvider = () => {
+    return providerContext === session?.user?.id || urlParams?.get('suggest') === 'true';
+  };
   useEffect(() => {
     const handleClickOutside = () => setEmployeeMenuOpen(null);
     if (employeeMenuOpen) {
@@ -278,6 +381,32 @@ export function DynamicAdminDashboard() {
     }
   };
 
+  // NEW: Handle invitation responses
+  const handleInvitationResponse = async (invitationId: string, action: 'accept' | 'reject', response?: any) => {
+    try {
+      const result = await mutate(`/api/invitations/${invitationId}`, {
+        method: 'PUT',
+        body: { action, response }
+      });
+      
+      if (result) {
+        toast.success(
+          action === 'accept' ? 'Invitation Accepted' : 'Invitation Rejected',
+          action === 'accept' 
+            ? 'Service request created and assigned to you.'
+            : 'The user will be notified and can select another mechanic.'
+        );
+        refetchInvitations();
+        refetchRequests();
+      }
+    } catch (error) {
+      toast.error(
+        'Response Failed',
+        error instanceof Error ? error.message : 'Failed to respond to invitation.'
+      );
+    }
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case "pending": return "text-yellow-600 bg-yellow-100";
@@ -314,6 +443,43 @@ export function DynamicAdminDashboard() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-50 via-blue-50 to-indigo-50 p-6">
       <div className="max-w-7xl mx-auto">
+        {/* Notification Banner for Incoming Requests */}
+        {(incomingRequestId || isSuggestedProvider()) && (
+          <motion.div
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mb-6"
+          >
+            <Card className="bg-gradient-to-r from-blue-500 to-purple-600 text-white border-0">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-3">
+                  <AlertCircle className="h-6 w-6 text-yellow-300" />
+                  <div className="flex-1">
+                    <h3 className="font-semibold text-lg">
+                      {incomingRequestId ? 'New Service Request Assigned!' : 'You are a Suggested Provider!'}
+                    </h3>
+                    <p className="text-blue-100">
+                      {incomingRequestId 
+                        ? 'A nearby customer has been automatically assigned to your shop based on smart location matching.'
+                        : 'A customer has viewed your shop as a top suggestion for their location.'}
+                    </p>
+                  </div>
+                  {incomingRequestId && (
+                    <Button 
+                      variant="secondary" 
+                      size="sm"
+                      onClick={() => {
+                        setSelectedTab('requests');
+                      }}
+                    >
+                      View Request
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
         {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: -20 }}
@@ -415,13 +581,14 @@ export function DynamicAdminDashboard() {
         <div className="mb-6">
           <div className="flex space-x-1 bg-white/50 p-1 rounded-lg w-fit">
             {[
+              { id: 'invitations', label: 'Service Invitations', icon: Bell, count: invitationsData?.invitations?.length || 0 },
               { id: 'requests', label: 'Service Requests', icon: Clock },
               { id: 'employees', label: 'Manage Employees', icon: Users }
             ].map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setSelectedTab(tab.id)}
-                className={`flex items-center space-x-2 px-4 py-2 rounded-md transition-all ${
+                className={`flex items-center space-x-2 px-4 py-2 rounded-md transition-all relative ${
                   selectedTab === tab.id 
                     ? 'bg-purple-600 text-white shadow-lg' 
                     : 'text-gray-600 hover:bg-white/70'
@@ -429,10 +596,133 @@ export function DynamicAdminDashboard() {
               >
                 <tab.icon className="w-4 h-4" />
                 <span>{tab.label}</span>
+                {(tab.count ?? 0) > 0 && (
+                  <Badge className="bg-red-500 text-white text-xs px-1 py-0 ml-1">
+                    {tab.count}
+                  </Badge>
+                )}
               </button>
             ))}
           </div>
         </div>
+
+        {/* Service Invitations Tab - NEW */}
+        {selectedTab === 'invitations' && (
+          <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg">
+            <CardHeader>
+              <CardTitle className="flex items-center space-x-2">
+                <Bell className="w-6 h-6 text-blue-600" />
+                <span>Service Invitations</span>
+                {(invitationsData?.invitations?.length ?? 0) > 0 && (
+                  <Badge className="bg-red-500 text-white">
+                    {invitationsData?.invitations?.length ?? 0} Pending
+                  </Badge>
+                )}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {invitationsLoading ? (
+                <div className="text-center py-8">
+                  <RefreshCw className="w-8 h-8 text-blue-500 mx-auto mb-4 animate-spin" />
+                  <p className="text-gray-600">Loading invitations...</p>
+                </div>
+              ) : !invitationsData?.invitations?.length ? (
+                <div className="text-center py-8">
+                  <Bell className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                  <p className="text-gray-600 mb-4">No pending invitations</p>
+                  <p className="text-sm text-gray-500">Service invitations from customers will appear here</p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {invitationsData.invitations.map((invitation, index) => (
+                    <motion.div
+                      key={invitation.id}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: index * 0.1 }}
+                      className="border-2 border-blue-200 bg-blue-50 rounded-lg p-4 hover:shadow-md transition-all"
+                    >
+                      <div className="flex items-start justify-between mb-3">
+                        <div className="flex items-center space-x-3">
+                          <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center text-white text-lg">
+                            🔔
+                          </div>
+                          <div>
+                            <h4 className="font-semibold text-gray-800 capitalize">
+                              {invitation.serviceType.replace('-', ' ')} Service Request
+                            </h4>
+                            <p className="text-sm text-gray-600">From: {invitation.user?.name}</p>
+                          </div>
+                        </div>
+                        <Badge className="bg-yellow-500 text-white">
+                          🕐 Expires Soon
+                        </Badge>
+                      </div>
+
+                      <div className="grid md:grid-cols-2 gap-4 text-sm mb-4">
+                        <div className="flex items-center space-x-2 text-gray-600">
+                          <MapPin className="w-4 h-4" />
+                          <span>{invitation.distance}km away</span>
+                        </div>
+                        <div className="flex items-center space-x-2 text-gray-600">
+                          <Clock className="w-4 h-4" />
+                          <span>Urgency: {invitation.urgency}</span>
+                        </div>
+                        <div className="flex items-center space-x-2 text-gray-600">
+                          <Users className="w-4 h-4" />
+                          <span>Priority Rank: #{invitation.mechanicRank}</span>
+                        </div>
+                        <div className="flex items-center space-x-2 text-gray-600">
+                          <Phone className="w-4 h-4" />
+                          <span>{invitation.user?.phone || 'No phone'}</span>
+                        </div>
+                      </div>
+
+                      <div className="text-sm text-gray-600 mb-4">
+                        <p><strong>Description:</strong> {invitation.description}</p>
+                      </div>
+
+                      <div className="flex flex-wrap gap-3">
+                        <Button 
+                          size="sm" 
+                          onClick={() => handleInvitationResponse(invitation.id, 'accept', {
+                            estimatedArrival: 30,
+                            estimatedCost: 100
+                          })}
+                          className="bg-green-600 hover:bg-green-700"
+                        >
+                          <CheckCircle className="w-4 h-4 mr-2" />
+                          Accept Service
+                        </Button>
+                        
+                        <Button 
+                          size="sm" 
+                          variant="outline"
+                          onClick={() => handleInvitationResponse(invitation.id, 'reject', {
+                            message: 'Currently unavailable'
+                          })}
+                          className="border-red-300 text-red-600 hover:bg-red-50"
+                        >
+                          <X className="w-4 h-4 mr-2" />
+                          Decline
+                        </Button>
+                        
+                        <Button 
+                          size="sm" 
+                          variant="outline"
+                          onClick={() => window.open(`tel:${invitation.user?.phone}`, '_self')}
+                        >
+                          <Phone className="w-4 h-4 mr-2" />
+                          Call Customer
+                        </Button>
+                      </div>
+                    </motion.div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         {/* Service Requests Tab */}
         {selectedTab === 'requests' && (
@@ -465,7 +755,11 @@ export function DynamicAdminDashboard() {
                         initial={{ opacity: 0, y: 20 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: index * 0.1 }}
-                        className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-all"
+                        className={`border rounded-lg p-4 hover:shadow-md transition-all ${
+                          isIncomingRequest(request._id) 
+                            ? 'border-blue-500 bg-blue-50 shadow-lg ring-2 ring-blue-200' 
+                            : 'border-gray-200'
+                        }`}
                       >
                         <div className="flex items-start justify-between mb-3">
                           <div className="flex items-center space-x-3">
@@ -473,9 +767,16 @@ export function DynamicAdminDashboard() {
                               🔧
                             </div>
                             <div>
-                              <h4 className="font-semibold text-gray-800 capitalize">
-                                {request.service.type.replace('-', ' ')} Service
-                              </h4>
+                              <div className="flex items-center gap-2">
+                                <h4 className="font-semibold text-gray-800 capitalize">
+                                  {request.service.type.replace('-', ' ')} Service
+                                </h4>
+                                {isIncomingRequest(request._id) && (
+                                  <Badge className="bg-blue-600 text-white text-xs px-2 py-1">
+                                    🎯 Smart Assigned
+                                  </Badge>
+                                )}
+                              </div>
                               <p className="text-sm text-gray-600">#{request.requestId}</p>
                             </div>
                           </div>

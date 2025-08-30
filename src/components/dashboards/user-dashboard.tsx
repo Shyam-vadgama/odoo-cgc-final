@@ -14,9 +14,11 @@ import {
   AlertCircle,
   CheckCircle,
   Timer,
-  ArrowRight
+  ArrowRight,
+  Wrench
 } from "lucide-react";
 import { mockUserRequests, mockMechanics } from "@/lib/mock-data";
+import { UserServiceRequests } from "@/components/features/UserServiceRequests";
 
 export function UserDashboard() {
   const getStatusColor = (status: string) => {
@@ -90,86 +92,79 @@ export function UserDashboard() {
           ))}
         </motion.div>
 
+        {/* Main Content */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.3 }}
+          className="mb-8"
+        >
+          <UserServiceRequests />
+        </motion.div>
+
         <div className="grid lg:grid-cols-3 gap-8">
-          {/* Current Requests */}
+          {/* Quick Actions */}
           <motion.div
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.6, delay: 0.3 }}
+            transition={{ duration: 0.6, delay: 0.4 }}
             className="lg:col-span-2"
           >
             <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg">
               <CardHeader>
                 <CardTitle className="flex items-center space-x-2">
-                  <Car className="w-6 h-6 text-blue-600" />
-                  <span>Service Requests</span>
+                  <Wrench className="w-6 h-6 text-blue-600" />
+                  <span>Quick Actions</span>
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="space-y-4">
-                  {mockUserRequests.map((request, index) => {
-                    const StatusIcon = getStatusIcon(request.status);
-                    return (
-                      <motion.div
-                        key={request.id}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.5, delay: 0.4 + index * 0.1 }}
-                        whileHover={{ scale: 1.02 }}
-                        className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-all duration-300"
-                      >
-                        <div className="flex items-start justify-between mb-3">
-                          <div className="flex items-center space-x-3">
-                            <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center">
-                              <Car className="w-5 h-5 text-white" />
-                            </div>
-                            <div>
-                              <h4 className="font-semibold text-gray-800">{request.service}</h4>
-                              <p className="text-sm text-gray-600">Request #{request.id}</p>
-                            </div>
-                          </div>
-                          <div className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(request.status)}`}>
-                            <div className="flex items-center space-x-1">
-                              <StatusIcon className="w-3 h-3" />
-                              <span className="capitalize">{request.status.replace('-', ' ')}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="grid md:grid-cols-2 gap-4 text-sm">
-                          <div className="flex items-center space-x-2 text-gray-600">
-                            <MapPin className="w-4 h-4" />
-                            <span>{request.location}</span>
-                          </div>
-                          <div className="flex items-center space-x-2 text-gray-600">
-                            <Clock className="w-4 h-4" />
-                            <span>ETA: {request.eta}</span>
-                          </div>
-                          <div className="flex items-center space-x-2 text-gray-600">
-                            <span className="font-medium">Mechanic:</span>
-                            <span>{request.mechanic}</span>
-                          </div>
-                          <div className="flex items-center space-x-2 text-gray-600">
-                            <span className="font-medium">Price:</span>
-                            <span className="text-green-600 font-semibold">{request.price}</span>
-                          </div>
-                        </div>
-
-                        {request.status === "in-progress" && (
-                          <div className="mt-4 flex space-x-3">
-                            <Button size="sm" className="bg-blue-600 hover:bg-blue-700">
-                              <Phone className="w-4 h-4 mr-2" />
-                              Call Mechanic
-                            </Button>
-                            <Button size="sm" variant="outline">
-                              <MapPin className="w-4 h-4 mr-2" />
-                              Track Location
-                            </Button>
-                          </div>
-                        )}
-                      </motion.div>
-                    );
-                  })}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+                    <Button 
+                      className="w-full h-20 bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600 text-white font-semibold"
+                      onClick={() => window.location.href = '/book-service'}
+                    >
+                      <div className="text-center">
+                        <AlertCircle className="w-6 h-6 mx-auto mb-2" />
+                        <div>Book Service</div>
+                        <div className="text-sm opacity-90">Get roadside help</div>
+                      </div>
+                    </Button>
+                  </motion.div>
+                  
+                  <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+                    <Button 
+                      variant="outline" 
+                      className="w-full h-20"
+                      onClick={() => window.location.href = '/request-service'}
+                    >
+                      <div className="text-center">
+                        <Car className="w-6 h-6 mx-auto mb-2" />
+                        <div>Request Service</div>
+                        <div className="text-sm opacity-90">Emergency assistance</div>
+                      </div>
+                    </Button>
+                  </motion.div>
+                  
+                  <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+                    <Button variant="outline" className="w-full h-20">
+                      <div className="text-center">
+                        <Car className="w-6 h-6 mx-auto mb-2" />
+                        <div>Add Vehicle</div>
+                        <div className="text-sm opacity-90">Manage your cars</div>
+                      </div>
+                    </Button>
+                  </motion.div>
+                  
+                  <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+                    <Button variant="outline" className="w-full h-20">
+                      <div className="text-center">
+                        <CreditCard className="w-6 h-6 mx-auto mb-2" />
+                        <div>Payment Methods</div>
+                        <div className="text-sm opacity-90">Manage billing</div>
+                      </div>
+                    </Button>
+                  </motion.div>
                 </div>
               </CardContent>
             </Card>
@@ -179,36 +174,9 @@ export function UserDashboard() {
           <motion.div
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.6, delay: 0.4 }}
+            transition={{ duration: 0.6, delay: 0.5 }}
             className="space-y-6"
           >
-            {/* Quick Actions */}
-            <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg">
-              <CardHeader>
-                <CardTitle className="text-lg">Quick Actions</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-                  <Button className="w-full bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600 text-white font-semibold">
-                    <AlertCircle className="w-4 h-4 mr-2" />
-                    Emergency Help
-                  </Button>
-                </motion.div>
-                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-                  <Button variant="outline" className="w-full">
-                    <Car className="w-4 h-4 mr-2" />
-                    Add Vehicle
-                  </Button>
-                </motion.div>
-                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-                  <Button variant="outline" className="w-full">
-                    <CreditCard className="w-4 h-4 mr-2" />
-                    Payment Methods
-                  </Button>
-                </motion.div>
-              </CardContent>
-            </Card>
-
             {/* Nearby Mechanics */}
             <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg">
               <CardHeader>
@@ -221,7 +189,7 @@ export function UserDashboard() {
                       key={mechanic.id}
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.5, delay: 0.5 + index * 0.1 }}
+                      transition={{ duration: 0.5, delay: 0.6 + index * 0.1 }}
                       whileHover={{ scale: 1.02 }}
                       className="border border-gray-200 rounded-lg p-3 hover:shadow-md transition-all duration-300 cursor-pointer"
                     >

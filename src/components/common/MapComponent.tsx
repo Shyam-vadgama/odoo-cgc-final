@@ -55,7 +55,8 @@ const createCustomIcon = (type: 'user' | 'shop' | 'mechanic', isOnline: boolean 
 
 interface MapComponentProps {
   userLocation: Coordinates | null;
-  nearbyShops: NearbyShop[];
+  nearbyShops?: NearbyShop[];
+  mechanics?: any[];
   onLocationUpdate?: (location: Coordinates) => void;
   onShopSelect?: (shop: NearbyShop) => void;
   radius?: number;
@@ -83,31 +84,35 @@ function MapClickHandler({ onLocationUpdate }: { onLocationUpdate?: (location: C
 // Component to fit bounds automatically
 function MapBoundsHandler({ 
   userLocation, 
-  nearbyShops 
+  nearbyShops,
+  mechanics
 }: { 
   userLocation: Coordinates | null; 
-  nearbyShops: NearbyShop[] 
+  nearbyShops: NearbyShop[],
+  mechanics: any[]
 }) {
   const map = useMap();
 
   useEffect(() => {
-    if (userLocation && nearbyShops.length > 0) {
+    if (userLocation && (nearbyShops.length > 0 || mechanics.length > 0)) {
       const bounds = [
         [userLocation.latitude, userLocation.longitude],
-        ...nearbyShops.map(shop => [shop.location.latitude, shop.location.longitude])
+        ...nearbyShops.map(shop => [shop.location.latitude, shop.location.longitude]),
+        ...mechanics.map(mechanic => [mechanic.location.coordinates[1], mechanic.location.coordinates[0]])
       ];
       map.fitBounds(bounds as any, { padding: [50, 50] });
     } else if (userLocation) {
       map.setView([userLocation.latitude, userLocation.longitude], 13);
     }
-  }, [map, userLocation, nearbyShops]);
+  }, [map, userLocation, nearbyShops, mechanics]);
 
   return null;
 }
 
 export default function MapComponent({
   userLocation,
-  nearbyShops,
+  nearbyShops = [],
+  mechanics = [],
   onLocationUpdate,
   onShopSelect,
   radius = 2,
@@ -201,7 +206,7 @@ export default function MapComponent({
           )}
 
           {/* Auto bounds */}
-          <MapBoundsHandler userLocation={userLocation} nearbyShops={nearbyShops} />
+          <MapBoundsHandler userLocation={userLocation} nearbyShops={nearbyShops} mechanics={mechanics} />
 
           {/* User location marker */}
           {userLocation && (
@@ -246,6 +251,19 @@ export default function MapComponent({
             >
               <Popup>
                 <ShopPopup shop={shop} />
+              </Popup>
+            </Marker>
+          ))}
+
+          {/* Mechanic markers (standalone) */}
+          {mechanics.map((mechanic) => (
+            <Marker
+              key={mechanic._id}
+              position={[mechanic.location.coordinates[1], mechanic.location.coordinates[0]]}
+              icon={createCustomIcon('mechanic', mechanic.isAvailable)}
+            >
+              <Popup>
+                <MechanicPopup mechanic={mechanic} shopName={mechanic.shopName || 'Independent'} />
               </Popup>
             </Marker>
           ))}
