@@ -8,7 +8,7 @@ export async function POST(req: NextRequest) {
     await connectDB();
 
     const body = await req.json();
-    const { email, password, name, phone, role = 'user' } = body;
+    const { email, password, name, phone, role = 'user', shopName, latitude, longitude, address } = body;
 
     // Only allow user and admin registration via public signup
     // Mechanics must be created by admins through employee management
@@ -60,16 +60,38 @@ export async function POST(req: NextRequest) {
       isActive: true,
     };
 
-    // For admin users, require shop name
+    // For admin users, require shop name and location
     if (role === 'admin') {
-      const { shopName } = body;
       if (!shopName || !shopName.trim()) {
         return NextResponse.json(
           { error: 'Shop name is required for admin accounts' },
           { status: 400 }
         );
       }
+      
+      // Validate location coordinates for admin
+      if (typeof latitude !== 'number' || typeof longitude !== 'number') {
+        return NextResponse.json(
+          { error: 'Valid latitude and longitude coordinates are required for shop location' },
+          { status: 400 }
+        );
+      }
+      
+      if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+        return NextResponse.json(
+          { error: 'Invalid coordinates. Latitude must be between -90 and 90, longitude between -180 and 180' },
+          { status: 400 }
+        );
+      }
+      
       userData.shopName = shopName.trim();
+      userData.location = {
+        latitude,
+        longitude,
+        address: address || '',
+        isOnline: false,
+        lastUpdated: new Date()
+      };
     }
 
     const user = new User(userData);

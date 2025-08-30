@@ -100,7 +100,7 @@ export function DynamicMechanicDashboard() {
     try {
       const result = await mutate(`/api/service-requests/${requestId}`, {
         method: 'PATCH',
-        body: { action: 'start' }
+        body: { action: 'start' } 
       });
       if (result) {
         refetch();

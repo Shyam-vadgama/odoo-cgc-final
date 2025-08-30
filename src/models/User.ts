@@ -11,6 +11,13 @@ export interface IUser extends mongoose.Document {
   isActive: boolean;
   shopId?: mongoose.Types.ObjectId; // For mechanics - which shop they belong to
   shopName?: string; // For admins - their shop name
+  location?: {
+    latitude: number;
+    longitude: number;
+    address?: string;
+    isOnline?: boolean; // For real-time tracking
+    lastUpdated?: Date;
+  };
   profile: {
     avatar?: string;
     address?: string;
@@ -18,9 +25,11 @@ export interface IUser extends mongoose.Document {
     state?: string;
     zipCode?: string;
     specialties?: string[]; // For mechanics
-    rating?: number; // For mechanics
-    completedJobs?: number; // For mechanics
+    rating?: number; // For mechanics and admins
+    completedJobs?: number; // For mechanics and admins
     yearsExperience?: number; // For mechanics
+    responseTime?: number; // Average response time in minutes
+    reliability?: number; // Reliability score 0-10
   };
   createdAt: Date;
   updatedAt: Date;
@@ -67,6 +76,35 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: function(this: IUser) { return this.role === 'admin'; }
   },
+  location: {
+    latitude: {
+      type: Number,
+      required: function(this: IUser) { 
+        return this.role === 'admin' || this.role === 'mechanic'; 
+      },
+      validate: {
+        validator: function(v: number) {
+          return v == null || (v >= -90 && v <= 90);
+        },
+        message: 'Latitude must be between -90 and 90 degrees'
+      }
+    },
+    longitude: {
+      type: Number,
+      required: function(this: IUser) { 
+        return this.role === 'admin' || this.role === 'mechanic'; 
+      },
+      validate: {
+        validator: function(v: number) {
+          return v == null || (v >= -180 && v <= 180);
+        },
+        message: 'Longitude must be between -180 and 180 degrees'
+      }
+    },
+    address: String,
+    isOnline: { type: Boolean, default: false },
+    lastUpdated: { type: Date, default: Date.now }
+  },
   profile: {
     avatar: String,
     address: String,
@@ -74,9 +112,11 @@ const userSchema = new mongoose.Schema({
     state: String,
     zipCode: String,
     specialties: [String], // For mechanics
-    rating: { type: Number, default: 0 }, // For mechanics
-    completedJobs: { type: Number, default: 0 }, // For mechanics
+    rating: { type: Number, default: 0 }, // For mechanics and admins
+    completedJobs: { type: Number, default: 0 }, // For mechanics and admins
     yearsExperience: { type: Number, default: 0 }, // For mechanics
+    responseTime: { type: Number, default: 30 }, // Average response time in minutes
+    reliability: { type: Number, default: 5 }, // Reliability score 0-10
   },
 }, {
   timestamps: true,

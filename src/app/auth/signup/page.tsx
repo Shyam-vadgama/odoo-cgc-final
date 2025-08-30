@@ -14,7 +14,9 @@ import {
   Shield, 
   ArrowRight, 
   User, 
-  Phone
+  Phone,
+  MapPin,
+  Navigation
 } from "lucide-react";
 import Link from "next/link";
 
@@ -28,12 +30,16 @@ export default function SignUpPage() {
     phone: "",
     role: "user" as "user" | "admin",
     shopName: "", // For admin registration
+    latitude: "", // For admin location
+    longitude: "", // For admin location
+    address: "", // For admin address
   });
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [isGettingLocation, setIsGettingLocation] = useState(false);
 
   const router = useRouter();
 
@@ -70,6 +76,21 @@ export default function SignUpPage() {
         setError("Please enter your shop name");
         return false;
       }
+      if (!formData.latitude || !formData.longitude) {
+        setError("Please provide your shop location coordinates");
+        return false;
+      }
+      // Validate coordinate ranges
+      const lat = parseFloat(formData.latitude);
+      const lng = parseFloat(formData.longitude);
+      if (isNaN(lat) || lat < -90 || lat > 90) {
+        setError("Latitude must be between -90 and 90 degrees");
+        return false;
+      }
+      if (isNaN(lng) || lng < -180 || lng > 180) {
+        setError("Longitude must be between -180 and 180 degrees");
+        return false;
+      }
     }
     return true;
   };
@@ -78,6 +99,32 @@ export default function SignUpPage() {
     if (step === 1 && validateStep1()) {
       setStep(2);
       setError("");
+    }
+  };
+
+  const getCurrentLocation = () => {
+    setIsGettingLocation(true);
+    setError("");
+    
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          setFormData({
+            ...formData,
+            latitude: position.coords.latitude.toString(),
+            longitude: position.coords.longitude.toString()
+          });
+          setIsGettingLocation(false);
+        },
+        (error) => {
+          console.error('Error getting location:', error);
+          setError('Unable to get your current location. Please enter coordinates manually.');
+          setIsGettingLocation(false);
+        }
+      );
+    } else {
+      setError('Geolocation is not supported by this browser.');
+      setIsGettingLocation(false);
     }
   };
 
@@ -92,6 +139,11 @@ export default function SignUpPage() {
     try {
       const requestData = {
         ...formData,
+        // Convert string coordinates to numbers for admin users
+        ...(formData.role === 'admin' && {
+          latitude: parseFloat(formData.latitude),
+          longitude: parseFloat(formData.longitude)
+        })
       };
 
       const response = await fetch("/api/auth/register", {
@@ -329,6 +381,92 @@ export default function SignUpPage() {
                       <p className="text-xs text-gray-500">
                         This will be the name of your roadside assistance business
                       </p>
+                    </div>
+
+                    {/* Shop Address */}
+                    <div className="space-y-2">
+                      <label className="text-sm font-medium text-gray-700">Shop Address (Optional)</label>
+                      <div className="relative">
+                        <MapPin className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                        <input
+                          type="text"
+                          name="address"
+                          value={formData.address}
+                          onChange={handleChange}
+                          className="w-full pl-12 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                          placeholder="Enter your shop address"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Location Coordinates */}
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <label className="text-sm font-medium text-gray-700">Shop Location</label>
+                        <Button
+                          type="button"
+                          onClick={getCurrentLocation}
+                          disabled={isGettingLocation}
+                          variant="outline"
+                          size="sm"
+                          className="text-xs"
+                        >
+                          {isGettingLocation ? (
+                            <div className="flex items-center space-x-1">
+                              <div className="w-3 h-3 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                              <span>Getting...</span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center space-x-1">
+                              <Navigation className="w-3 h-3" />
+                              <span>Use Current</span>
+                            </div>
+                          )}
+                        </Button>
+                      </div>
+                      
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-1">
+                          <label className="text-xs font-medium text-gray-600">Latitude</label>
+                          <input
+                            type="number"
+                            name="latitude"
+                            value={formData.latitude}
+                            onChange={handleChange}
+                            required
+                            step="any"
+                            min="-90"
+                            max="90"
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 text-sm"
+                            placeholder="e.g., 40.7128"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs font-medium text-gray-600">Longitude</label>
+                          <input
+                            type="number"
+                            name="longitude"
+                            value={formData.longitude}
+                            onChange={handleChange}
+                            required
+                            step="any"
+                            min="-180"
+                            max="180"
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 text-sm"
+                            placeholder="e.g., -74.0060"
+                          />
+                        </div>
+                      </div>
+                      
+                      <div className="text-xs text-blue-600 bg-blue-50 p-3 rounded-lg">
+                        <div className="flex items-start space-x-2">
+                          <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                          <div>
+                            <p className="font-medium mb-1">📍 Location is required for shop owners</p>
+                            <p className="text-blue-600">This helps customers find your shop and enables location-based services. You can use the "Use Current" button to automatically get your coordinates, or enter them manually.</p>
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </>
                 )}

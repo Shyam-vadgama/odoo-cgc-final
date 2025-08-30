@@ -4,6 +4,7 @@ import "./globals.css";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { AuthProvider } from "@/components/providers/auth-provider";
+import { SocketProvider } from "@/components/providers/SocketProviderMock";
 import { ToastContainer } from "@/components/ui/toast";
 
 const geistSans = Geist({
@@ -47,12 +48,14 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         <AuthProvider>
-          <Header />
-          <main className="pt-16">
-            {children}
-          </main>
-          <Footer />
-          <ToastContainer />
+          <SocketProvider>
+            <Header />
+            <main className="pt-16">
+              {children}
+            </main>
+            <Footer />
+            <ToastContainer />
+          </SocketProvider>
         </AuthProvider>
       </body>
     </html>

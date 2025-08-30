@@ -25,11 +25,13 @@ import {
   Edit,
   Trash2,
   MoreVertical,
-  User
+  User,
+  Map
 } from "lucide-react";
 import { useApi, useApiMutation } from "@/hooks/useApi";
 import { EmployeeForm } from "@/components/forms/employee-form";
 import { toast } from "@/components/ui/toast";
+import { MapDashboard } from "@/components/dashboards/MapDashboard";
 
 interface ServiceRequest {
   _id: string;

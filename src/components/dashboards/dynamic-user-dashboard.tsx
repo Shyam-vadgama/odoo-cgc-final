@@ -2,7 +2,7 @@
 
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -16,9 +16,14 @@ import {
   AlertCircle,
   CheckCircle,
   Timer,
-  Plus
+  Plus,
+  Map,
+  Zap
 } from "lucide-react";
 import { useApi } from "@/hooks/useApi";
+import { MapDashboard } from "@/components/dashboards/MapDashboardSimple";
+import { SmartServiceSuggestion } from "@/components/features/SmartServiceSuggestion";
+import { ServiceProvider } from "@/lib/location-utils";
 
 interface ServiceRequest {
   _id: string;
@@ -45,6 +50,7 @@ interface ServiceRequest {
 export function UserDashboard() {
   const { data: session, status } = useSession();
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'map' | 'smart'>('dashboard');
   
   const { data, loading, error } = useApi<{ requests: ServiceRequest[] }>('/api/service-requests');
 
@@ -100,6 +106,11 @@ export function UserDashboard() {
     return `${Math.floor(diffInHours / 24)} days ago`;
   };
 
+  const handleServiceSelect = (provider: ServiceProvider) => {
+    console.log('Selected service provider:', provider);
+    router.push(`/request-service?providerId=${provider._id}`);
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-orange-50 p-6">
       <div className="max-w-7xl mx-auto">
@@ -115,12 +126,70 @@ export function UserDashboard() {
           <p className="text-gray-600">Manage your roadside assistance requests and track service progress.</p>
         </motion.div>
 
-        {/* Stats Cards */}
+        {/* Tab Navigation */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8"
+          className="mb-6"
         >
+          <div className="flex space-x-1 bg-white/50 backdrop-blur-sm rounded-lg p-1">
+            <button
+              onClick={() => setActiveTab('dashboard')}
+              className={`px-6 py-3 rounded-md text-sm font-medium transition-all ${
+                activeTab === 'dashboard'
+                  ? 'bg-blue-600 text-white shadow-md'
+                  : 'text-gray-600 hover:text-gray-800 hover:bg-white/50'
+              }`}
+            >
+              <Car className="w-4 h-4 inline mr-2" />
+              Dashboard
+            </button>
+            <button
+              onClick={() => setActiveTab('map')}
+              className={`px-6 py-3 rounded-md text-sm font-medium transition-all ${
+                activeTab === 'map'
+                  ? 'bg-blue-600 text-white shadow-md'
+                  : 'text-gray-600 hover:text-gray-800 hover:bg-white/50'
+              }`}
+            >
+              <Map className="w-4 h-4 inline mr-2" />
+              Find Nearby Shops
+            </button>
+            <button
+              onClick={() => setActiveTab('smart')}
+              className={`px-6 py-3 rounded-md text-sm font-medium transition-all ${
+                activeTab === 'smart'
+                  ? 'bg-blue-600 text-white shadow-md'
+                  : 'text-gray-600 hover:text-gray-800 hover:bg-white/50'
+              }`}
+            >
+              <Zap className="w-4 h-4 inline mr-2" />
+              Smart Suggestions
+            </button>
+          </div>
+        </motion.div>
+
+        {/* Conditional Content */}
+        {activeTab === 'map' ? (
+          <MapDashboard userRole="user" />
+        ) : activeTab === 'smart' ? (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+          >
+            <SmartServiceSuggestion
+              onServiceSelect={handleServiceSelect}
+              className="bg-white/80 backdrop-blur-sm rounded-xl p-6 shadow-lg"
+            />
+          </motion.div>
+        ) : (
+          <>
+            {/* Stats Cards */}
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8"
+            >
           {[
             { label: "Active Requests", value: activeRequests.length.toString(), icon: Clock, color: "text-blue-600" },
             { label: "Completed", value: completedRequests.length.toString(), icon: CheckCircle, color: "text-green-600" },
@@ -312,6 +381,8 @@ export function UserDashboard() {
             </Card>
           </div>
         </div>
+        </>
+        )}
       </div>
     </div>
   );
