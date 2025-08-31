@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireUser, AuthenticatedRequest } from '@/lib/auth-middleware';
 import connectDB from '@/lib/mongodb';
-import { User } from '@/models/User';
+import { IUser, User } from '@/models/User';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 
@@ -38,8 +38,19 @@ export const GET = requireUser(async (req: AuthenticatedRequest) => {
       });
     });
 
+    const formattedEmployees = employees.map((emp: IUser) => ({
+      id: emp._id,
+      name: emp.name,
+      email: emp.email,
+      phone: emp.phone,
+      role: emp.role,
+      isActive: emp.isActive,
+      specialties: emp.profile.specialties,
+      location: emp.location
+    }));
+
     return NextResponse.json({
-      employees,
+      employees: formattedEmployees,
       totalEmployees: employees.length
     });
   } catch (error) {
@@ -74,7 +85,8 @@ export const POST = requireUser(async (req: AuthenticatedRequest) => {
       phone,
       password,
       specialties,
-      yearsExperience
+      yearsExperience,
+      location
     } = await req.json();
 
     console.log('Request payload:', { name, email, phone, specialties, yearsExperience, hasPassword: !!password });
@@ -112,6 +124,27 @@ export const POST = requireUser(async (req: AuthenticatedRequest) => {
       );
     }
 
+    let finalLocation;
+
+    if (location && location.latitude && location.longitude) {
+      finalLocation = {
+        type: 'Point',
+        coordinates: [location.longitude, location.latitude],
+        address: location.address || '',
+      };
+    } else {
+      // Fallback to admin's location if not provided
+      const admin = await User.findById(req.user!.id);
+      if (admin && admin.location && admin.location.coordinates) {
+        finalLocation = admin.location;
+      } else {
+        return NextResponse.json(
+          { error: 'Location is required. Please provide it or set a location for the admin profile.' },
+          { status: 400 }
+        );
+      }
+    }
+
     // Create new mechanic employee
     const employee = new User({
       name: name.trim(),
@@ -121,9 +154,10 @@ export const POST = requireUser(async (req: AuthenticatedRequest) => {
       role: 'mechanic',
       shopId: new mongoose.Types.ObjectId(req.user!.id), // Convert string to ObjectId
       isActive: true,
+      location: finalLocation,
       profile: {
         specialties: Array.isArray(specialties) ? specialties.filter(s => s && s.trim()) : [],
-        yearsExperience: parseInt(yearsExperience) || 0,
+        yearsExperience: parseInt(yearsExperience as string) || 0,
         rating: 0,
         completedJobs: 0
       }
@@ -142,6 +176,7 @@ export const POST = requireUser(async (req: AuthenticatedRequest) => {
       }
       if (saveError.name === 'ValidationError') {
         const validationErrors = Object.values(saveError.errors).map((err: any) => err.message);
+        // @ts-ignore
         return NextResponse.json(
           { error: `Validation error: ${validationErrors.join(', ')}` },
           { status: 400 }

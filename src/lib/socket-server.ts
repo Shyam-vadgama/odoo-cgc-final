@@ -1,6 +1,9 @@
+import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { NextApiRequest, NextApiResponse } from 'next';
 import jwt from 'jsonwebtoken';
+import connectDB from './mongodb';
+import { User } from '@/models/User';
 
 export interface SocketUser {
   id: string;
@@ -8,8 +11,8 @@ export interface SocketUser {
   name: string;
   role: 'user' | 'mechanic' | 'admin';
   location?: {
-    latitude: number;
-    longitude: number;
+    type: 'Point';
+    coordinates: [number, number];
   };
 }
 
@@ -96,37 +99,41 @@ export function initializeSocket(server: any) {
           return;
         }
 
-        // Broadcast location update to relevant rooms
-        if (user.role === 'user') {
-          // Broadcast to nearby admins/mechanics (implement radius logic)
-          socket.broadcast.emit('user:location:update', {
-            userId: user.id,
-            name: user.name,
-            latitude: data.latitude,
-            longitude: data.longitude,
-            timestamp: data.timestamp
+        // Update user's location in database
+        try {
+          await connectDB();
+          await User.findByIdAndUpdate(user.id, {
+            $set: {
+              'location.coordinates': [data.longitude, data.latitude],
+            }
           });
-        } else if (user.role === 'mechanic') {
-          // Broadcast to shop admin and assigned service requests
-          socket.to(`shop:${user.id}`).emit('mechanic:location:update', {
-            mechanicId: user.id,
-            name: user.name,
-            latitude: data.latitude,
-            longitude: data.longitude,
-            timestamp: data.timestamp
-          });
-        } else if (user.role === 'admin') {
-          // Broadcast to all users in area (implement radius logic)
-          socket.broadcast.emit('shop:location:update', {
-            shopId: user.id,
-            name: user.name,
-            latitude: data.latitude,
-            longitude: data.longitude,
-            timestamp: data.timestamp
-          });
+        } catch (dbError) {
+          console.error('Failed to update location in database:', dbError);
         }
 
-        console.log(`Location updated for ${user.name}: ${data.latitude}, ${data.longitude}`);
+        // Broadcast location update to relevant rooms
+        const locationData = {
+          userId: user.id,
+          name: user.name,
+          role: user.role,
+          latitude: data.latitude,
+          longitude: data.longitude,
+          timestamp: data.timestamp || Date.now()
+        };
+
+        if (user.role === 'user') {
+          // Broadcast to all mechanics and admins
+          socket.broadcast.to('role:mechanic').emit('user:location:update', locationData);
+          socket.broadcast.to('role:admin').emit('user:location:update', locationData);
+        } else if (user.role === 'mechanic') {
+          // Broadcast to all users and other mechanics/admins
+          socket.broadcast.emit('mechanic:location:update', locationData);
+        } else if (user.role === 'admin') {
+          // Broadcast to all users and mechanics
+          socket.broadcast.emit('shop:location:update', locationData);
+        }
+
+        console.log(`Location updated for ${user.name} (${user.role}): ${data.latitude}, ${data.longitude}`);
       } catch (error) {
         console.error('Error handling location update:', error);
         socket.emit('error', { message: 'Failed to update location' });
@@ -254,3 +261,16 @@ export function notifyServiceRequest(requestId: string, event: string, data: any
   
   io.to(`request:${requestId}`).emit(event, data);
 }
+
+const httpServer = createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/plain' });
+  res.end('Socket server is running.');
+});
+
+initializeSocket(httpServer);
+
+const PORT = process.env.SOCKET_PORT || 3001;
+
+httpServer.listen(PORT, () => {
+  console.log(`Socket server listening on port: ${PORT}`);
+});

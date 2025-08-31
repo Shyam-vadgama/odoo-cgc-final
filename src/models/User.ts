@@ -12,11 +12,9 @@ export interface IUser extends mongoose.Document {
   shopId?: mongoose.Types.ObjectId; // For mechanics - which shop they belong to
   shopName?: string; // For admins - their shop name
   location?: {
-    latitude: number;
-    longitude: number;
+    type: 'Point';
+    coordinates: [number, number]; // [longitude, latitude]
     address?: string;
-    isOnline?: boolean; // For real-time tracking
-    lastUpdated?: Date;
   };
   profile: {
     avatar?: string;
@@ -30,11 +28,25 @@ export interface IUser extends mongoose.Document {
     yearsExperience?: number; // For mechanics
     responseTime?: number; // Average response time in minutes
     reliability?: number; // Reliability score 0-10
+    selectedMechanicId?: string; // For users - their selected mechanic
   };
   createdAt: Date;
   updatedAt: Date;
   comparePassword(candidatePassword: string): Promise<boolean>;
 }
+
+const locationSchema = new mongoose.Schema({
+  type: {
+    type: String,
+    enum: ['Point'],
+    default: 'Point',
+  },
+  coordinates: {
+    type: [Number], // [longitude, latitude]
+    required: true,
+  },
+  address: { type: String },
+}, { _id: false });
 
 const userSchema = new mongoose.Schema({
   email: {
@@ -69,7 +81,7 @@ const userSchema = new mongoose.Schema({
   },
   shopId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'User', // References the admin user who owns the shop
+    ref: 'Shop', // References the shop document
     required: function(this: IUser) { return this.role === 'mechanic'; }
   },
   shopName: {
@@ -77,33 +89,10 @@ const userSchema = new mongoose.Schema({
     required: function(this: IUser) { return this.role === 'admin'; }
   },
   location: {
-    latitude: {
-      type: Number,
-      required: function(this: IUser) { 
-        return this.role === 'admin' || this.role === 'mechanic'; 
-      },
-      validate: {
-        validator: function(v: number) {
-          return v == null || (v >= -90 && v <= 90);
-        },
-        message: 'Latitude must be between -90 and 90 degrees'
-      }
+    type: locationSchema,
+    required: function(this: IUser) { 
+      return this.role === 'admin' || this.role === 'mechanic'; 
     },
-    longitude: {
-      type: Number,
-      required: function(this: IUser) { 
-        return this.role === 'admin' || this.role === 'mechanic'; 
-      },
-      validate: {
-        validator: function(v: number) {
-          return v == null || (v >= -180 && v <= 180);
-        },
-        message: 'Longitude must be between -180 and 180 degrees'
-      }
-    },
-    address: String,
-    isOnline: { type: Boolean, default: false },
-    lastUpdated: { type: Date, default: Date.now }
   },
   profile: {
     avatar: String,
@@ -117,11 +106,12 @@ const userSchema = new mongoose.Schema({
     yearsExperience: { type: Number, default: 0 }, // For mechanics
     responseTime: { type: Number, default: 30 }, // Average response time in minutes
     reliability: { type: Number, default: 5 }, // Reliability score 0-10
+    selectedMechanicId: { type: String }, // For users - their selected mechanic
   },
 }, {
   timestamps: true,
   toJSON: {
-    transform: function(doc, ret) {
+    transform: function(doc, ret: any) {
       delete ret.password;
       return ret;
     }
@@ -145,5 +135,8 @@ userSchema.pre('save', async function(next) {
 userSchema.methods.comparePassword = async function(candidatePassword: string): Promise<boolean> {
   return bcrypt.compare(candidatePassword, this.password);
 };
+
+// Add a 2dsphere index for geospatial queries
+userSchema.index({ location: '2dsphere' });
 
 export const User = mongoose.models.User || mongoose.model<IUser>('User', userSchema);

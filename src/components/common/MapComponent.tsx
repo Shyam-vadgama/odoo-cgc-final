@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap, useMapEvents } from 'react-leaflet';
-import { Icon, divIcon } from 'leaflet';
+import { Icon, divIcon, LatLngBoundsExpression } from 'leaflet';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -95,12 +95,23 @@ function MapBoundsHandler({
 
   useEffect(() => {
     if (userLocation && (nearbyShops.length > 0 || mechanics.length > 0)) {
-      const bounds = [
+      const bounds: LatLngBoundsExpression = [
         [userLocation.latitude, userLocation.longitude],
-        ...nearbyShops.map(shop => [shop.location.latitude, shop.location.longitude]),
-        ...mechanics.map(mechanic => [mechanic.location.coordinates[1], mechanic.location.coordinates[0]])
+        ...nearbyShops.map(shop => [shop.location.latitude, shop.location.longitude] as [number, number]),
+        // FIX #1: Filter mechanics to ensure location data exists before creating bounds
+        ...mechanics
+          .filter(mechanic => 
+            mechanic && 
+            mechanic.location && 
+            Array.isArray(mechanic.location.coordinates) && 
+            mechanic.location.coordinates.length >= 2
+          )
+          .map(mechanic => [mechanic.location.coordinates[1], mechanic.location.coordinates[0]] as [number, number])
       ];
-      map.fitBounds(bounds as any, { padding: [50, 50] });
+      // Only fit bounds if there's more than just the user's location
+      if (bounds.length > 1) {
+        map.fitBounds(bounds, { padding: [50, 50] });
+      }
     } else if (userLocation) {
       map.setView([userLocation.latitude, userLocation.longitude], 13);
     }
@@ -256,16 +267,24 @@ export default function MapComponent({
           ))}
 
           {/* Mechanic markers (standalone) */}
-          {mechanics.map((mechanic) => (
-            <Marker
-              key={mechanic._id}
-              position={[mechanic.location.coordinates[1], mechanic.location.coordinates[0]]}
-              icon={createCustomIcon('mechanic', mechanic.isAvailable)}
-            >
-              <Popup>
-                <MechanicPopup mechanic={mechanic} shopName={mechanic.shopName || 'Independent'} />
-              </Popup>
-            </Marker>
+          {/* FIX #2: Filter mechanics to ensure location data exists before rendering a Marker */}
+          {mechanics
+            .filter(mechanic => 
+              mechanic && 
+              mechanic.location && 
+              Array.isArray(mechanic.location.coordinates) && 
+              mechanic.location.coordinates.length >= 2
+            )
+            .map((mechanic) => (
+              <Marker
+                key={mechanic._id}
+                position={[mechanic.location.coordinates[1], mechanic.location.coordinates[0]]}
+                icon={createCustomIcon('mechanic', mechanic.isAvailable)}
+              >
+                <Popup>
+                  <MechanicPopup mechanic={mechanic} shopName={mechanic.shopName || 'Independent'} />
+                </Popup>
+              </Marker>
           ))}
 
           {/* Mechanic markers (if they have locations) */}
@@ -315,7 +334,7 @@ export default function MapComponent({
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div className="flex items-center gap-2">
                   <Star className="h-4 w-4 text-yellow-500" />
-                  <span>{selectedShop.profile.rating?.toFixed(1) || 'N/A'}</span>
+                  <span>{selectedShop.profile?.rating?.toFixed(1) || 'N/A'}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Users className="h-4 w-4 text-blue-500" />
@@ -375,7 +394,7 @@ function ShopPopup({ shop }: { shop: NearbyShop }) {
         
         <div className="flex items-center gap-2">
           <Star className="h-4 w-4 text-yellow-500" />
-          <span>{shop.profile.rating?.toFixed(1) || 'Not rated'}</span>
+          <span>{shop.profile?.rating?.toFixed(1) || 'Not rated'}</span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -383,7 +402,7 @@ function ShopPopup({ shop }: { shop: NearbyShop }) {
           <span>{shop.employees.length} mechanics</span>
         </div>
 
-        {shop.profile.completedJobs && (
+        {shop.profile?.completedJobs && (
           <div className="flex items-center gap-2">
             <Wrench className="h-4 w-4 text-green-500" />
             <span>{shop.profile.completedJobs} jobs completed</span>
@@ -417,7 +436,7 @@ function ShopPopup({ shop }: { shop: NearbyShop }) {
               <div key={mechanic._id} className="text-xs flex justify-between">
                 <span>{mechanic.name}</span>
                 <span className="text-gray-500">
-                  ⭐ {mechanic.profile.rating?.toFixed(1) || 'N/A'}
+                  ⭐ {mechanic.profile?.rating?.toFixed(1) || 'N/A'}
                 </span>
               </div>
             ))}
@@ -449,15 +468,15 @@ function MechanicPopup({
       <div className="space-y-1 text-sm">
         <div className="flex items-center gap-2">
           <Star className="h-3 w-3 text-yellow-500" />
-          <span>{mechanic.profile.rating?.toFixed(1) || 'Not rated'}</span>
+          <span>{mechanic.profile?.rating?.toFixed(1) || 'Not rated'}</span>
         </div>
 
         <div className="flex items-center gap-2">
           <Clock className="h-3 w-3 text-blue-500" />
-          <span>{mechanic.profile.yearsExperience || 0} years exp.</span>
+          <span>{mechanic.profile?.yearsExperience || 0} years exp.</span>
         </div>
 
-        {mechanic.profile.specialties && mechanic.profile.specialties.length > 0 && (
+        {mechanic.profile?.specialties && mechanic.profile.specialties.length > 0 && (
           <div className="mt-2">
             <div className="text-xs font-medium mb-1">Specialties:</div>
             <div className="flex flex-wrap gap-1">

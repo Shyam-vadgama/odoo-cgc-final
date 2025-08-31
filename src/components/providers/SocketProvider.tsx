@@ -3,15 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useSession } from 'next-auth/react';
-
-interface LocationUpdate {
-  userId: string;
-  name: string;
-  latitude: number;
-  longitude: number;
-  timestamp: number;
-  role?: string;
-}
+import { LocationUpdate } from '../features/map/types';
 
 interface ServiceRequestUpdate {
   requestId: string;
@@ -83,16 +75,14 @@ export function SocketProvider({ children }: SocketProviderProps) {
       return;
     }
 
-    const newSocket = io(process.env.NODE_ENV === 'production' 
-      ? process.env.NEXT_PUBLIC_APP_URL || '' 
+    const newSocket = io(process.env.NODE_ENV === 'production'
+      ? process.env.NEXT_PUBLIC_APP_URL || ''
       : 'http://localhost:3000', {
-      path: '/api/socket/io',
       auth: {
-        token: session.user.id // Use user ID for auth
+        token: (session as any)?.accessToken,
       },
-      transports: ['polling', 'websocket'], // Start with polling for better compatibility
-      timeout: 20000,
-      autoConnect: true
+      transports: ['polling', 'websocket'],
+      autoConnect: true,
     });
 
     // Connection events

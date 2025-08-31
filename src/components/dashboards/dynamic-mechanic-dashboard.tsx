@@ -92,7 +92,7 @@ export function DynamicMechanicDashboard() {
 
   const requests = data?.requests || [];
   const assignedRequests = requests.filter(r => r.status === 'assigned');
-  const inProgressRequests = requestgit inits.filter(r => r.status === 'in-progress');
+  const inProgressRequests = requests.filter(r => r.status === 'in-progress');
   const completedRequests = requests.filter(r => r.status === 'completed');
   const totalEarnings = completedRequests.reduce((sum, r) => sum + r.pricing.total, 0);
 

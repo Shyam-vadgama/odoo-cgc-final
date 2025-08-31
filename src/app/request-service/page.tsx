@@ -70,6 +70,7 @@ export default function RequestServicePage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
+  const [mechanicsLoading, setMechanicsLoading] = useState(false);
   const [mechanics, setMechanics] = useState<any[]>([]);
   const [selectedMechanic, setSelectedMechanic] = useState<string | null>(null);
   
@@ -150,18 +151,24 @@ export default function RequestServicePage() {
   const fetchNearbyMechanics = async () => {
     if (!formData.location.latitude || !formData.location.longitude) return;
 
+    setMechanicsLoading(true);
     try {
       const response = await fetch(
         `/api/mechanics/nearby?latitude=${formData.location.latitude}&longitude=${formData.location.longitude}`
       );
       const data = await response.json();
       if (response.ok) {
-        setMechanics(data);
+        // Extract the mechanics array from the response
+        setMechanics(data.mechanics || []);
       } else {
         console.error("Error fetching mechanics:", data.error);
+        setMechanics([]); // Set empty array on error
       }
     } catch (error) {
       console.error("Error fetching mechanics:", error);
+      setMechanics([]); // Set empty array on error
+    } finally {
+      setMechanicsLoading(false);
     }
   };
 
@@ -567,31 +574,50 @@ export default function RequestServicePage() {
                   <div className="md:col-span-2 h-64">
                     <MapComponent mechanics={mechanics} userLocation={formData.location} />
                   </div>
-                  {mechanics.map((mechanic) => (
-                    <motion.div
-                      key={mechanic._id}
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.98 }}
-                      onClick={() => setSelectedMechanic(mechanic._id)}
-                      className={`p-4 rounded-lg border-2 cursor-pointer transition-all ${
-                        selectedMechanic === mechanic._id
-                          ? 'border-blue-600 bg-blue-50'
-                          : 'border-gray-200 hover:border-gray-300'
-                      }`}
-                    >
-                      <div className="flex items-center space-x-4">
-                        <div className="flex-1">
-                          <h3 className="font-semibold text-gray-800">{mechanic.name}</h3>
-                          <p className="text-sm text-gray-600">Rating: {mechanic.rating || 'N/A'}</p>
-                        </div>
+                  
+                  {mechanicsLoading ? (
+                    <div className="md:col-span-2 flex items-center justify-center py-8">
+                      <div className="flex items-center space-x-2">
+                        <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                        <span className="text-gray-600">Finding nearby mechanics...</span>
                       </div>
-                    </motion.div>
-                  ))}
+                    </div>
+                  ) : !Array.isArray(mechanics) || mechanics.length === 0 ? (
+                    <div className="md:col-span-2 text-center py-8">
+                      <AlertCircle className="w-12 h-12 text-gray-400 mx-auto mb-2" />
+                      <p className="text-gray-600">No mechanics found in your area.</p>
+                      <p className="text-sm text-gray-500">Please try adjusting your location or check back later.</p>
+                    </div>
+                  ) : (
+                    Array.isArray(mechanics) && mechanics.map((mechanic) => (
+                      <motion.div
+                        key={mechanic._id}
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={() => setSelectedMechanic(mechanic._id)}
+                        className={`p-4 rounded-lg border-2 cursor-pointer transition-all ${
+                          selectedMechanic === mechanic._id
+                            ? 'border-blue-600 bg-blue-50'
+                            : 'border-gray-200 hover:border-gray-300'
+                        }`}
+                      >
+                        <div className="flex items-center space-x-4">
+                          <div className="flex-1">
+                            <h3 className="font-semibold text-gray-800">{mechanic.name}</h3>
+                            <p className="text-sm text-gray-600">Rating: {mechanic.rating || 'N/A'}</p>
+                            {mechanic.distance && (
+                              <p className="text-sm text-blue-600">Distance: {mechanic.distance.toFixed(1)} km</p>
+                            )}
+                          </div>
+                        </div>
+                      </motion.div>
+                    ))
+                  )}
                 </div>
 
                 <Button
                   onClick={() => setStep(5)}
-                  disabled={!selectedMechanic}
+                  disabled={!selectedMechanic || mechanicsLoading || mechanics.length === 0}
                   className="w-full bg-blue-600 hover:bg-blue-700"
                 >
                   Continue to Review
